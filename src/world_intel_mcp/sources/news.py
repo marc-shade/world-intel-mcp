@@ -501,7 +501,23 @@ _GDELT_DOC_URL = "https://api.gdeltproject.org/api/v2/doc/doc"
 GDELT_TIMEOUT = 45.0
 
 # Regex to strip punctuation from words
-_PUNCT_RE = re.compile(f"[{re.escape(string.punctuation)}]")
+_PUNCT_RE = re.compile(f"[{re.escape(string.punctuation)}،؛؟«»—–]")
+
+ARABIC_MENA_FEEDS: list[tuple[str, str]] = [
+    ("aljazeera_ar", "https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9"),
+    ("bbc_ar", "https://feeds.bbci.co.uk/arabic/rss.xml"),
+    ("france24_ar", "https://www.france24.com/ar/rss"),
+    ("dw_ar", "https://rss.dw.com/xml/rss-ar-all"),
+    ("un_news_ar", "https://news.un.org/feed/subscribe/ar/news/all/rss.xml"),
+    ("cnn_ar", "https://arabic.cnn.com/rss"),
+]
+
+_ARABIC_NEWS_STOPWORDS: set[str] = {
+    "في", "من", "على", "إلى", "الى", "عن", "مع", "هذا", "هذه", "ذلك",
+    "تلك", "التي", "الذي", "الذين", "بعد", "قبل", "حول", "قال", "قالت",
+    "كان", "كانت", "بين", "كما", "منذ", "خلال", "عبر", "نحو", "ضد",
+    "تحت", "فوق", "اليوم", "أمس", "امس", "جديد", "جديدة", "عاجل",
+}
 
 
 # ---------------------------------------------------------------------------
@@ -635,7 +651,9 @@ async def fetch_news_feed(
 
     # Determine which categories to fetch
     if category is not None:
-        if category not in _RSS_FEEDS:
+        if category == "arabic_mena":
+            categories_to_fetch = {"arabic_mena": ARABIC_MENA_FEEDS}
+        elif category not in _RSS_FEEDS:
             return {
                 "items": [],
                 "count": 0,
@@ -644,7 +662,8 @@ async def fetch_news_feed(
                 "source": "rss-aggregator",
                 "timestamp": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
             }
-        categories_to_fetch = {category: _RSS_FEEDS[category]}
+        else:
+            categories_to_fetch = {category: _RSS_FEEDS[category]}
     else:
         categories_to_fetch = dict(_RSS_FEEDS)
 
@@ -834,7 +853,7 @@ async def fetch_trending_keywords(
             word = word.strip()
             if len(word) < 3:
                 continue
-            if word in _STOPWORDS:
+            if word in _STOPWORDS or word in _ARABIC_NEWS_STOPWORDS:
                 continue
             word_counts[word] = word_counts.get(word, 0) + 1
 

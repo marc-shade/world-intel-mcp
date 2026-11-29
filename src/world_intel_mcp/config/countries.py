@@ -98,14 +98,98 @@ def get_event_multiplier(iso3: str) -> float:
     return 1.0
 
 
+MENA_EXTENDED_COUNTRIES: dict[str, dict] = {
+    "OMN": {"name": "Oman", "name_ar": "سلطنة عمان", "keywords": ["oman", "omani", "muscat", "salalah", "duqm", "sohar", "عمان", "سلطنة عمان", "مسقط", "صلالة", "الدقم", "صحار"], "baseline_risk": 18, "event_multiplier": 1.0},
+    "QAT": {"name": "Qatar", "name_ar": "قطر", "keywords": ["qatar", "qatari", "doha", "قطر", "الدوحة", "قطري"], "baseline_risk": 18, "event_multiplier": 1.0},
+    "TUR": {"name": "Turkey", "name_ar": "تركيا", "keywords": ["turkey", "turkiye", "türkiye", "turkish", "ankara", "istanbul", "تركيا", "أنقرة", "إسطنبول", "اسطنبول"], "baseline_risk": 38, "event_multiplier": 1.1},
+    "SAU": {"name": "Saudi Arabia", "name_ar": "السعودية", "keywords": ["saudi arabia", "saudi", "riyadh", "jeddah", "السعودية", "الرياض", "جدة"], "baseline_risk": 28, "event_multiplier": 1.1},
+    "ARE": {"name": "United Arab Emirates", "name_ar": "الإمارات", "keywords": ["united arab emirates", "uae", "emirati", "abu dhabi", "dubai", "الإمارات", "الامارات", "أبوظبي", "دبي"], "baseline_risk": 20, "event_multiplier": 1.0},
+    "EGY": {"name": "Egypt", "name_ar": "مصر", "keywords": ["egypt", "egyptian", "cairo", "sinai", "suez", "مصر", "القاهرة", "سيناء", "السويس"], "baseline_risk": 45, "event_multiplier": 1.1},
+    "JOR": {"name": "Jordan", "name_ar": "الأردن", "keywords": ["jordan", "jordanian", "amman", "الأردن", "الاردن", "عمان الأردنية"], "baseline_risk": 32, "event_multiplier": 1.0},
+    "KWT": {"name": "Kuwait", "name_ar": "الكويت", "keywords": ["kuwait", "kuwaiti", "الكويت", "كويتي"], "baseline_risk": 22, "event_multiplier": 1.0},
+    "BHR": {"name": "Bahrain", "name_ar": "البحرين", "keywords": ["bahrain", "bahraini", "manama", "البحرين", "المنامة"], "baseline_risk": 28, "event_multiplier": 1.0},
+    "MAR": {"name": "Morocco", "name_ar": "المغرب", "keywords": ["morocco", "moroccan", "rabat", "casablanca", "المغرب", "الرباط", "الدار البيضاء"], "baseline_risk": 28, "event_multiplier": 1.0},
+    "DZA": {"name": "Algeria", "name_ar": "الجزائر", "keywords": ["algeria", "algerian", "algiers", "الجزائر", "جزائري"], "baseline_risk": 35, "event_multiplier": 1.0},
+    "TUN": {"name": "Tunisia", "name_ar": "تونس", "keywords": ["tunisia", "tunisian", "tunis", "تونس", "تونسي"], "baseline_risk": 35, "event_multiplier": 1.0},
+    "LBY": {"name": "Libya", "name_ar": "ليبيا", "keywords": ["libya", "libyan", "tripoli", "benghazi", "ليبيا", "طرابلس", "بنغازي"], "baseline_risk": 68, "event_multiplier": 1.2},
+    "NER": {"name": "Niger", "name_ar": "النيجر", "keywords": ["niger", "niamey", "النيجر", "نيامي"], "baseline_risk": 65, "event_multiplier": 1.2},
+    "SSD": {"name": "South Sudan", "name_ar": "جنوب السودان", "keywords": ["south sudan", "juba", "جنوب السودان", "جوبا"], "baseline_risk": 75, "event_multiplier": 1.3},
+    "GBR": {"name": "United Kingdom", "name_ar": "المملكة المتحدة", "keywords": ["united kingdom", "uk", "britain", "british", "london", "بريطانيا", "المملكة المتحدة", "لندن"], "baseline_risk": 18, "event_multiplier": 0.6},
+    "FRA": {"name": "France", "name_ar": "فرنسا", "keywords": ["france", "french", "paris", "فرنسا", "باريس"], "baseline_risk": 22, "event_multiplier": 0.7},
+    "DEU": {"name": "Germany", "name_ar": "ألمانيا", "keywords": ["germany", "german", "berlin", "ألمانيا", "المانيا", "برلين"], "baseline_risk": 18, "event_multiplier": 0.6},
+}
+
+ARABIC_TIER1_KEYWORDS: dict[str, list[str]] = {
+    "USA": ["الولايات المتحدة", "أمريكا", "امريكا", "واشنطن"],
+    "CHN": ["الصين", "بكين", "صيني"],
+    "RUS": ["روسيا", "موسكو", "روسي"],
+    "UKR": ["أوكرانيا", "اوكرانيا", "كييف"],
+    "SYR": ["سوريا", "سورية", "دمشق", "حلب", "إدلب"],
+    "YEM": ["اليمن", "صنعاء", "عدن", "الحوثي", "الحوثيين"],
+    "MMR": ["ميانمار", "بورما"],
+    "SDN": ["السودان", "الخرطوم", "دارفور"],
+    "NGA": ["نيجيريا", "أبوجا", "لاغوس"],
+    "AFG": ["أفغانستان", "افغانستان", "كابول", "طالبان"],
+    "IRQ": ["العراق", "بغداد", "البصرة", "أربيل"],
+    "IRN": ["إيران", "ايران", "طهران"],
+    "TWN": ["تايوان", "تايبيه"],
+    "PRK": ["كوريا الشمالية", "بيونغ يانغ"],
+    "ISR": ["إسرائيل", "اسرائيل", "تل أبيب"],
+    "PSE": ["فلسطين", "غزة", "قطاع غزة", "الضفة الغربية", "القدس", "رفح", "خانيونس"],
+    "LBN": ["لبنان", "بيروت", "حزب الله"],
+    "ETH": ["إثيوبيا", "اثيوبيا", "أديس أبابا"],
+    "COD": ["الكونغو", "كينشاسا"],
+    "PAK": ["باكستان", "إسلام آباد"],
+    "IND": ["الهند", "نيودلهي"],
+    "MEX": ["المكسيك", "مكسيكو"],
+}
+
+
 def match_country_by_name(name: str) -> str | None:
-    """Match a country name/keyword to ISO-3 code. Returns None if no match."""
+    """Match a country name/keyword to ISO-3 code with word-boundary safety.
+
+    Fixes the substring collision where 'Niger' matched 'Nigeria' (NGA),
+    'uk' matched 'Ukraine' (UKR), and 'in' matched 'China' (CHN).
+    Supports both TIER1_COUNTRIES and MENA_EXTENDED_COUNTRIES in English and Arabic.
+    """
+    import re as _re
+
     lower = name.lower().strip()
-    for iso3, info in TIER1_COUNTRIES.items():
-        if lower == info["name"].lower():
+    if not lower or len(lower) < 2:
+        return None
+
+    combined = {**TIER1_COUNTRIES, **MENA_EXTENDED_COUNTRIES}
+    upper = lower.upper()
+    if upper in combined:
+        return upper
+
+    # Pass 1: exact name or exact keyword match (highest specificity first)
+    # Check multi-word/specific countries like South Sudan (SSD) and Niger (NER) first
+    ordered_items = sorted(
+        combined.items(),
+        key=lambda kv: len(kv[1]["name"]),
+        reverse=True,
+    )
+    for iso3, info in ordered_items:
+        ar_kws = ARABIC_TIER1_KEYWORDS.get(iso3, [])
+        all_kws = [info["name"].lower(), *info["keywords"], *[k.lower() for k in ar_kws]]
+        if lower in all_kws:
             return iso3
-        for keyword in info["keywords"]:
-            if keyword in lower or lower in keyword:
+
+    # Pass 2: word-boundary match of a known keyword inside the input string
+    # (never 'lower in keyword', which caused 2-letter strings to match random countries)
+    for iso3, info in ordered_items:
+        ar_kws = ARABIC_TIER1_KEYWORDS.get(iso3, [])
+        all_kws = sorted(
+            [info["name"].lower(), *info["keywords"], *[k.lower() for k in ar_kws]],
+            key=len,
+            reverse=True,
+        )
+        for kw in all_kws:
+            if len(kw) < 3 and kw != "uk":
+                continue
+            pat = _re.compile(r'(?:^|[\s،؛:.,\-()«»"\'])(?:[وفبكل]?ال)?' + _re.escape(kw) + r'(?:$|[\s،؛:.,\-()«»"\'])')
+            if pat.search(lower):
                 return iso3
     return None
 

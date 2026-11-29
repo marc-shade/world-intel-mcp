@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timezone
 
-from ..config.countries import TIER1_COUNTRIES
+from ..config.countries import TIER1_COUNTRIES, MENA_EXTENDED_COUNTRIES, ARABIC_TIER1_KEYWORDS
 from ..config.entities import LEADERS, ORGANIZATIONS, COMPANIES, APT_GROUPS
 
 
@@ -67,12 +67,53 @@ _ORG_RE = _compile_keywords(_ORG_KW)
 _COMPANY_RE = _compile_keywords(_COMPANY_KW)
 
 
-def extract_entities(text: str) -> dict:
+_COMPOUND_EXCLUSION_RE = re.compile(
+    r"\b(?:indian ocean|new mexico|gulf of mexico|latin american?|american airlines|american express|bank of america|south china sea|east china sea)\b",
+    re.IGNORECASE,
+)
+
+_ALL_COUNTRIES_TABLE: dict[str, dict] = {**TIER1_COUNTRIES, **MENA_EXTENDED_COUNTRIES}
+
+_ARABIC_COUNTRY_PATTERNS: list[tuple[str, re.Pattern[str]]] = []
+for _c_iso3, _c_info in _ALL_COUNTRIES_TABLE.items():
+    _ar_list = [
+        kw for kw in [*_c_info.get("keywords", []), *ARABIC_TIER1_KEYWORDS.get(_c_iso3, [])]
+        if any("\u0600" <= ch <= "\u06FF" for ch in kw)
+    ]
+    if _ar_list:
+        _ar_sorted = sorted(set(_ar_list), key=len, reverse=True)
+        _pat = re.compile(
+            r'(?:^|[\s،؛:.,\-()«»"\'])(?:[وفبكل]?ال|ال|[وفبكل])?(?:'
+            + "|".join(re.escape(k) for k in _ar_sorted)
+            + r')(?:$|[\s،؛:.,\-()«»"\'])'
+        )
+        _ARABIC_COUNTRY_PATTERNS.append((_c_iso3, _pat))
+
+_EXTENDED_EN_KW: dict[str, str] = {}
+for _c_iso3, _c_info in MENA_EXTENDED_COUNTRIES.items():
+    for _kw in _c_info["keywords"]:
+        if not any("\u0600" <= ch <= "\u06FF" for ch in _kw):
+            _EXTENDED_EN_KW[_kw.lower()] = _c_iso3
+    _EXTENDED_EN_KW[_c_info["name"].lower()] = _c_iso3
+    _EXTENDED_EN_KW[_c_iso3.lower()] = _c_iso3
+_EXTENDED_EN_RE = _compile_keywords(_EXTENDED_EN_KW, plural_min_len=5)
+
+
+def extract_entities(
+    text: str,
+    *,
+    include_extended_mena: bool = False,
+    strict_compound_guard: bool = False,
+) -> dict:
     """Extract named entities from text.
 
     Returns dict with entities grouped by type, plus counts and metadata.
     """
     text_lower = text.lower()
+    scan_text = _COMPOUND_EXCLUSION_RE.sub(" ", text_lower) if strict_compound_guard else text_lower
+    if strict_compound_guard and "south sudan" in text_lower:
+        scan_text = re.sub(r"\bsouth sudan\b", " ", scan_text)
+        include_extended_mena = True
 
     countries: list[dict] = []
     leaders: list[dict] = []
@@ -88,7 +129,7 @@ def extract_entities(text: str) -> dict:
 
     # Countries (word-boundary match; the regex may add a plural "s" that
     # is not itself a lookup key, so fall back to the singular)
-    for match in _COUNTRY_RE.finditer(text_lower):
+    for match in _COUNTRY_RE.finditer(scan_text):
         kw = match.group(0)
         iso3 = _COUNTRY_KW.get(kw) or _COUNTRY_KW.get(kw[:-1])
         if iso3 is None or iso3 in seen_countries:
@@ -102,6 +143,38 @@ def extract_entities(text: str) -> dict:
                 "baseline_risk": info["baseline_risk"],
             }
         )
+
+    if include_extended_mena:
+        for match in _EXTENDED_EN_RE.finditer(text_lower):
+            kw = match.group(0)
+            iso3 = _EXTENDED_EN_KW.get(kw) or _EXTENDED_EN_KW.get(kw[:-1])
+            if iso3 is None or iso3 in seen_countries:
+                continue
+            seen_countries.add(iso3)
+            info = _ALL_COUNTRIES_TABLE[iso3]
+            countries.append(
+                {
+                    "iso3": iso3,
+                    "name": info["name"],
+                    "baseline_risk": info["baseline_risk"],
+                }
+            )
+
+    if any("\u0600" <= ch <= "\u06FF" for ch in text_lower):
+        for iso3, pat in _ARABIC_COUNTRY_PATTERNS:
+            if iso3 in seen_countries:
+                continue
+            if pat.search(text_lower):
+                seen_countries.add(iso3)
+                info = _ALL_COUNTRIES_TABLE[iso3]
+                countries.append(
+                    {
+                        "iso3": iso3,
+                        "name": info["name"],
+                        "name_ar": info.get("name_ar"),
+                        "baseline_risk": info["baseline_risk"],
+                    }
+                )
 
     # Leaders (longest alternative wins, so "vladimir putin" never also
     # emits a second entry via "putin")
