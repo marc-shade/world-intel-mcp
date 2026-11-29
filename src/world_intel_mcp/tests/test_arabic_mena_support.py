@@ -220,6 +220,39 @@ def test_clustering_clitic_expansion_three_char_stems() -> None:
     assert clusters[0]["member_count"] == 2
 
 
+def test_clustering_protected_roots_with_contracted_and_attached_clitics() -> None:
+    # Contracted prefix before protected lam-root ("للبنان" -> "لبنان") vs definite stem ("للجيش" -> "جيش")
+    assert _tokenize("لبنان") == {"لبنان"}
+    assert _tokenize("للبنان") == {"لبنان"}
+    assert _tokenize("وللبنان") == {"لبنان"}
+    assert _tokenize("للجيش") == {"جيش"}
+
+    lebanon_clusters = cluster_articles(
+        [
+            {"title": "مساعدات لبنان"},
+            {"title": "مساعدات للبنان"},
+        ],
+        similarity_threshold=0.8,
+    )
+    assert len(lebanon_clusters) == 1
+    assert lebanon_clusters[0]["member_count"] == 2
+
+    # Protected waw-root ("وفاة" / "ووفاة" -> "وفاه") while preserving "وقصف" -> "قصف"
+    assert _tokenize("وفاة") == {"وفاه"}
+    assert _tokenize("ووفاة") == {"وفاه"}
+    assert _tokenize("الوفاة") == {"وفاه"}
+    assert _tokenize("وقصف") == {"قصف"}
+
+    wafah_clusters = cluster_articles(
+        [
+            {"title": "وفاة"},
+            {"title": "ووفاة"},
+        ],
+    )
+    assert len(wafah_clusters) == 1
+    assert wafah_clusters[0]["member_count"] == 2
+
+
 def test_entities_south_sudan_strict_guard_does_not_leak_extended_mena() -> None:
     assert _iso3s(
         extract_entities(
