@@ -56,7 +56,14 @@ def _normalize_arabic_token(word: str) -> str:
 
 
 _ROOT_WAW_WORDS = frozenset({
-    "واشنطن", "وساطه", "وزاره", "وطنيه", "وثيقه", "وكاله", "ولايه", "واردات", "واجهه",
+    "واشنطن", "وساطه", "وزاره", "وزير", "وزراء", "وطنيه", "وثيقه", "وكاله",
+    "ولايه", "واردات", "واجهه",
+})
+
+_ROOT_CLITIC_WORDS = _ROOT_WAW_WORDS | frozenset({
+    "لبنان", "ليبيا", "لندن", "لجنه", "لاجئين", "فلسطين", "فرنسا", "فنزويلا",
+    "فيضانات", "فصائل", "بغداد", "بيروت", "باريس", "باكستان", "بريطانيا",
+    "برلمان", "بيان", "بيانات", "بلاد", "بحريه",
 })
 
 
@@ -74,14 +81,16 @@ def _tokenize(text: str) -> set[str]:
                 continue
             norm_w = _normalize_arabic_token(raw_w)
             if len(norm_w) >= 3 and norm_w not in _ARABIC_STOPWORDS:
-                tokens.add(norm_w)
                 if (
                     norm_w.startswith(("و", "ف", "ب", "ل"))
                     and len(norm_w) >= 4
-                    and norm_w not in _ROOT_WAW_WORDS
-                    and norm_w[1:] not in _ARABIC_STOPWORDS
+                    and norm_w not in _ROOT_CLITIC_WORDS
                 ):
-                    tokens.add(norm_w[1:])
+                    stem = norm_w[1:]
+                    if stem in _ARABIC_STOPWORDS:
+                        continue
+                    norm_w = stem
+                tokens.add(norm_w)
     return tokens
 
 

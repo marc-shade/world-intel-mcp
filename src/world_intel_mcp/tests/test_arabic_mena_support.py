@@ -1,5 +1,7 @@
 """Regression tests for word-boundary country matching and Arabic/MENA support."""
 
+from datetime import datetime, timedelta, timezone
+
 import httpx
 import pytest
 import respx
@@ -195,8 +197,18 @@ def test_classifier_multiword_arabic_definite_articles() -> None:
 
 def test_clustering_clitic_expansion_three_char_stems() -> None:
     toks = _tokenize("وقصف متواصل")
-    assert "قصف" in toks
+    assert toks == {"قصف", "متواصل"}
     assert "اشنطن" not in _tokenize("واشنطن تعلن")
+    short_clusters = cluster_articles(
+        [
+            {"title": "قصف متواصل"},
+            {"title": "وقصف متواصل"},
+        ],
+        similarity_threshold=0.8,
+    )
+    assert len(short_clusters) == 1
+    assert short_clusters[0]["member_count"] == 2
+
     clusters = cluster_articles(
         [
             {"title": "قصف متواصل على قطاع غزة"},
@@ -246,12 +258,16 @@ def test_entities_repeated_arabic_mentions_linear_scaling() -> None:
 async def test_focal_points_resolves_extended_mena_country_display_name(
     fetcher: Fetcher, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    now = datetime.now(timezone.utc)
+    news_published = (now - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    outage_start = (now - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
     async def _fake_news(f, limit=100):
         return {
             "items": [
                 {
                     "title": "Qatar announces reforms",
-                    "published": "2026-11-29T10:00:00Z",
+                    "published": news_published,
                 }
             ]
         }
@@ -264,7 +280,7 @@ async def test_focal_points_resolves_extended_mena_country_display_name(
             "outages": [
                 {
                     "countries": ["Qatar"],
-                    "start": "2026-11-29T09:30:00Z",
+                    "start": outage_start,
                     "is_ongoing": True,
                 }
             ]
