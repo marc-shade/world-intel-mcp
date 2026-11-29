@@ -796,6 +796,7 @@ def climate_cmd(ctx: click.Context) -> None:
             "space",
             "nuclear",
             "climate",
+            "arabic_mena",
         ]
     ),
     help="Category filter",
@@ -803,7 +804,7 @@ def climate_cmd(ctx: click.Context) -> None:
 @click.option("--limit", "-n", default=30, help="Max items")
 @click.pass_context
 def news_cmd(ctx: click.Context, category: str | None, limit: int) -> None:
-    """Intelligence news from 119 RSS feeds across 24 categories."""
+    """Intelligence news from 125 RSS feeds across 25 categories."""
     f = _get_fetcher()
     data = _run(news.fetch_news_feed(f, category=category, limit=limit))
 

@@ -9,7 +9,12 @@ from __future__ import annotations
 import re
 from datetime import datetime, timezone
 
-from ..config.countries import TIER1_COUNTRIES, MENA_EXTENDED_COUNTRIES, ARABIC_TIER1_KEYWORDS
+from ..config.countries import (
+    TIER1_COUNTRIES,
+    MENA_EXTENDED_COUNTRIES,
+    ARABIC_TIER1_KEYWORDS,
+    _arabic_country_kw_expr,
+)
 from ..config.entities import LEADERS, ORGANIZATIONS, COMPANIES, APT_GROUPS
 
 
@@ -73,6 +78,9 @@ _COMPOUND_EXCLUSION_RE = re.compile(
 )
 
 _ALL_COUNTRIES_TABLE: dict[str, dict] = {**TIER1_COUNTRIES, **MENA_EXTENDED_COUNTRIES}
+_AR_DIACRITICS_RE = re.compile(r"[\u064B-\u065F\u0670\u0640]")
+_AR_WORD_LBOUND = r"(?<![\w\u064B-\u065F\u0670])"
+_AR_WORD_RBOUND = r"(?![\u064B-\u065F\u0670]*\w)"
 
 _ARABIC_COUNTRY_PATTERNS: list[tuple[str, re.Pattern[str]]] = []
 for _c_iso3, _c_info in _ALL_COUNTRIES_TABLE.items():
@@ -83,9 +91,11 @@ for _c_iso3, _c_info in _ALL_COUNTRIES_TABLE.items():
     if _ar_list:
         _ar_sorted = sorted(set(_ar_list), key=len, reverse=True)
         _pat = re.compile(
-            r'(?:^|[\s،؛:.,\-()«»"\'])(?:[وفبكل]?ال|ال|[وفبكل])?(?:'
-            + "|".join(re.escape(k) for k in _ar_sorted)
-            + r')(?:$|[\s،؛:.,\-()«»"\'])'
+            _AR_WORD_LBOUND
+            + r"(?:"
+            + "|".join(_arabic_country_kw_expr(k) for k in _ar_sorted)
+            + r")"
+            + _AR_WORD_RBOUND
         )
         _ARABIC_COUNTRY_PATTERNS.append((_c_iso3, _pat))
 
@@ -161,20 +171,35 @@ def extract_entities(
             )
 
     if any("\u0600" <= ch <= "\u06FF" for ch in text_lower):
+        ar_scan = _AR_DIACRITICS_RE.sub("", text_lower)
+        raw_spans: list[tuple[int, int, str]] = []
         for iso3, pat in _ARABIC_COUNTRY_PATTERNS:
+            for match in pat.finditer(ar_scan):
+                raw_spans.append((match.start(), match.end(), iso3))
+        # Longest span wins on overlap (e.g. "جنوب السودان" -> SSD over "السودان" -> SDN),
+        # while separate non-overlapping mentions ("السودان وجنوب السودان") remain eligible.
+        raw_spans.sort(key=lambda item: (-(item[1] - item[0]), item[0]))
+        accepted_spans: list[tuple[int, int, str]] = []
+        for start, end, iso3 in raw_spans:
+            if any(start < a_end and end > a_start for a_start, a_end, _ in accepted_spans):
+                continue
+            accepted_spans.append((start, end, iso3))
+        accepted_spans.sort(key=lambda item: item[0])
+        for _, _, iso3 in accepted_spans:
+            if not include_extended_mena and iso3 not in TIER1_COUNTRIES:
+                continue
             if iso3 in seen_countries:
                 continue
-            if pat.search(text_lower):
-                seen_countries.add(iso3)
-                info = _ALL_COUNTRIES_TABLE[iso3]
-                countries.append(
-                    {
-                        "iso3": iso3,
-                        "name": info["name"],
-                        "name_ar": info.get("name_ar"),
-                        "baseline_risk": info["baseline_risk"],
-                    }
-                )
+            seen_countries.add(iso3)
+            info = _ALL_COUNTRIES_TABLE[iso3]
+            countries.append(
+                {
+                    "iso3": iso3,
+                    "name": info["name"],
+                    "name_ar": info.get("name_ar"),
+                    "baseline_risk": info["baseline_risk"],
+                }
+            )
 
     # Leaders (longest alternative wins, so "vladimir putin" never also
     # emits a second entry via "putin")

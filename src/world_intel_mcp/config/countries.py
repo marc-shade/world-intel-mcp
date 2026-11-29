@@ -145,6 +145,15 @@ ARABIC_TIER1_KEYWORDS: dict[str, list[str]] = {
 }
 
 
+def _arabic_country_kw_expr(kw: str) -> str:
+    """Build regex body for an Arabic country/city keyword with clitic prefixes."""
+    import re as _re
+
+    if kw.startswith("ال"):
+        return r"(?:[وفبكل]?" + _re.escape(kw) + r"|[وف]?لل" + _re.escape(kw[2:]) + r")"
+    return r"(?:[وف]?لل|[وفبكل]?ال|[وفبكل])?" + _re.escape(kw)
+
+
 def match_country_by_name(name: str) -> str | None:
     """Match a country name/keyword to ISO-3 code with word-boundary safety.
 
@@ -154,7 +163,8 @@ def match_country_by_name(name: str) -> str | None:
     """
     import re as _re
 
-    lower = name.lower().strip()
+    cleaned = _re.sub(r"[\u064B-\u065F\u0670\u0640]", "", name)
+    lower = cleaned.lower().strip()
     if not lower or len(lower) < 2:
         return None
 
@@ -176,21 +186,29 @@ def match_country_by_name(name: str) -> str | None:
         if lower in all_kws:
             return iso3
 
-    # Pass 2: word-boundary match of a known keyword inside the input string
+    # Pass 2: Unicode non-word-boundary match ordered by keyword length descending
     # (never 'lower in keyword', which caused 2-letter strings to match random countries)
+    lbound = r"(?<![\w\u064B-\u065F\u0670])"
+    rbound = r"(?![\u064B-\u065F\u0670]*\w)"
+    candidates: list[tuple[str, str]] = []
     for iso3, info in ordered_items:
         ar_kws = ARABIC_TIER1_KEYWORDS.get(iso3, [])
-        all_kws = sorted(
-            [info["name"].lower(), *info["keywords"], *[k.lower() for k in ar_kws]],
-            key=len,
-            reverse=True,
-        )
-        for kw in all_kws:
-            if len(kw) < 3 and kw != "uk":
+        seen_kw: set[str] = set()
+        for kw in [info["name"].lower(), *info["keywords"], *[k.lower() for k in ar_kws]]:
+            if kw in seen_kw or (len(kw) < 3 and kw != "uk"):
                 continue
-            pat = _re.compile(r'(?:^|[\s،؛:.,\-()«»"\'])(?:[وفبكل]?ال)?' + _re.escape(kw) + r'(?:$|[\s،؛:.,\-()«»"\'])')
-            if pat.search(lower):
-                return iso3
+            seen_kw.add(kw)
+            candidates.append((kw, iso3))
+    candidates.sort(key=lambda item: len(item[0]), reverse=True)
+
+    for kw, iso3 in candidates:
+        if any("\u0600" <= ch <= "\u06FF" for ch in kw):
+            expr = _arabic_country_kw_expr(kw)
+        else:
+            expr = _re.escape(kw)
+        pat = _re.compile(lbound + expr + rbound)
+        if pat.search(lower):
+            return iso3
     return None
 
 

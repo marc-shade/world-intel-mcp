@@ -196,13 +196,13 @@ TOOLS: list[Tool] = [
     # --- News (3 tools) ---
     Tool(
         name="intel_news_feed",
-        description="Get aggregated intelligence news from 119 RSS feeds across 24 categories. Covers geopolitics, security, tech, finance, military, science, think tanks, regional, energy, space, nuclear, climate, maritime, arctic, and more.",
+        description="Get aggregated intelligence news from 125 RSS feeds across 25 categories. Covers geopolitics, security, tech, finance, military, science, think tanks, regional, Arabic/MENA, energy, space, nuclear, climate, maritime, arctic, and more.",
         inputSchema={
             "type": "object",
             "properties": {
                 "category": {
                     "type": "string",
-                    "description": "Category filter (24 categories available)",
+                    "description": "Category filter (25 categories available)",
                     "enum": [
                         "geopolitics",
                         "security",
@@ -228,6 +228,7 @@ TOOLS: list[Tool] = [
                         "space",
                         "nuclear",
                         "climate",
+                        "arabic_mena",
                     ],
                 },
                 "limit": {

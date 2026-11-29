@@ -36,7 +36,7 @@ _ARABIC_STOPWORDS = frozenset({
 })
 
 _ARABIC_DIACRITICS_RE = re.compile(r"[\u064B-\u065F\u0670\u0640]")
-_ARABIC_WORD_RE = re.compile(r"[\u0621-\u064A]{2,}")
+_ARABIC_WORD_RE = re.compile(r"[\u0621-\u064A\u0671]{2,}")
 
 
 def _normalize_arabic_token(word: str) -> str:
@@ -68,7 +68,8 @@ def _tokenize(text: str) -> set[str]:
 
     # Extract Arabic tokens if Arabic script is present
     if any("\u0600" <= ch <= "\u06FF" for ch in lower):
-        for raw_w in _ARABIC_WORD_RE.findall(lower):
+        ar_clean = _ARABIC_DIACRITICS_RE.sub("", lower)
+        for raw_w in _ARABIC_WORD_RE.findall(ar_clean):
             if raw_w in _ARABIC_STOPWORDS:
                 continue
             norm_w = _normalize_arabic_token(raw_w)

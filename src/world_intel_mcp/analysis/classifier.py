@@ -189,14 +189,22 @@ _ARABIC_MODERATE_SEVERITY: list[str] = [
 ]
 
 
+_AR_LBOUND = r"(?<![\w\u064B-\u065F\u0670])"
+_AR_RBOUND = r"(?![\u064B-\u065F\u0670]*\w)"
+
+
 def _is_arabic(s: str) -> bool:
     return any("\u0600" <= ch <= "\u06FF" for ch in s)
 
 
 def _compile_keyword(kw: str) -> re.Pattern[str]:
     if _is_arabic(kw):
-        # Allow optional Arabic clitic prefixes (و، ف، ب، ك، ل + ال) and feminine/plural suffixes
-        return re.compile(r'(?:^|[\s،؛:.,\-()«»"\'])(?:[وفبكل]?ال|ال|[وفبكل])?' + re.escape(kw) + r'(?:ات|ون|ين|ها|هم|ان|ة|ه)?(?:$|[\s،؛:.,\-()«»"\'])')
+        # Allow optional Arabic clitic prefixes (including contracted لل) and feminine/plural suffixes
+        if kw.startswith("ال"):
+            stem_expr = r"(?:[وفبكل]?" + re.escape(kw) + r"|[وف]?لل" + re.escape(kw[2:]) + r")"
+        else:
+            stem_expr = r"(?:[وف]?لل|[وفبكل]?ال|[وفبكل])?" + re.escape(kw)
+        return re.compile(_AR_LBOUND + stem_expr + r"(?:ات|ون|ين|ها|هم|ان|ة|ه)?" + _AR_RBOUND)
     override = _PATTERN_OVERRIDES.get(kw)
     if override is not None:
         return re.compile(override)
@@ -205,16 +213,23 @@ def _compile_keyword(kw: str) -> re.Pattern[str]:
     return re.compile(r"\b" + re.escape(kw) + r"\w*")
 
 
+_AR_DIACRITICS_RE = re.compile(r"[\u064B-\u065F\u0670\u0640]")
+
+
 def _matched_keywords(
     patterns: list[tuple[str, re.Pattern[str]]], text_lower: str
 ) -> list[str]:
     """Keywords whose boundary pattern matches, in table order.
 
-    Every pattern requires its literal keyword as a substring (overrides
+    Every pattern requires its literal keyword stem as a substring (overrides
     included), so the C-speed `in` check gates the regex and keeps
     classification at roughly substring-scan cost.
     """
-    return [kw for kw, pat in patterns if kw in text_lower and pat.search(text_lower)]
+    return [
+        kw
+        for kw, pat in patterns
+        if (kw[2:] if kw.startswith("ال") else kw) in text_lower and pat.search(text_lower)
+    ]
 
 
 _CATEGORY_PATTERNS: dict[str, list[tuple[str, re.Pattern[str]]]] = {
@@ -238,7 +253,7 @@ def classify_event(text: str) -> dict:
     Returns dict with primary category, severity (1-10), confidence,
     all matched categories, and matched keywords.
     """
-    text_lower = text.lower()
+    text_lower = _AR_DIACRITICS_RE.sub("", text.lower())
     matches: list[dict] = []
 
     for cat_name, cat_info in CATEGORIES.items():

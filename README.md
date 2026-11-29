@@ -38,7 +38,7 @@ For research, the collector keeps a dated history of what it captures. Each obse
 | **Infrastructure** | 5 | Cloudflare Radar, submarine cables, cascade analysis, cloud status, RIPEstat BGP/RPKI |
 | **Maritime** | 2 | NGA navigation warnings, vessel snapshots |
 | **Aviation** | 5 | FAA airport delays, domestic flight snapshot, business-jet/military cohort early warning (adsb.lol live + globe_history heatmaps) |
-| **News & Media** | 3 | 119 RSS feeds (4-tier), GDELT, trending keywords |
+| **News & Media** | 3 | 125 RSS feeds (4-tier), GDELT, trending keywords |
 | **News Signals** | 3 | GDELT DOC timelines (daily volume, hostile-term volume, tone) per country or pair; RSS situations ranked by coverage, hostility or change; top stories by distinct-outlet count with attention growth |
 | **Intelligence Analysis** | 8 | Signal convergence, focal points, instability index, risk scores, escalation |
 | **NLP Intelligence** | 4 | Entity extraction, event classification, news clustering, keyword spikes |
@@ -395,7 +395,7 @@ Keyless: FRED graph CSV and the ECB Data Portal. Every point carries its observa
 ### News & Media (3)
 | Tool | Description |
 |------|-------------|
-| `intel_news_feed` | 119 global RSS feeds with 4-tier source ranking |
+| `intel_news_feed` | 125 global RSS feeds with 4-tier source ranking |
 | `intel_trending_keywords` | Trending terms with spike detection |
 | `intel_gdelt_search` | GDELT 2.0 global news search |
 
