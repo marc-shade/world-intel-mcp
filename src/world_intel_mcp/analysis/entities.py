@@ -121,9 +121,10 @@ def extract_entities(
     """
     text_lower = text.lower()
     scan_text = _COMPOUND_EXCLUSION_RE.sub(" ", text_lower) if strict_compound_guard else text_lower
-    if strict_compound_guard and "south sudan" in text_lower:
+    allow_ssd_override = False
+    if strict_compound_guard and re.search(r"\bsouth sudan\b", text_lower):
         scan_text = re.sub(r"\bsouth sudan\b", " ", scan_text)
-        include_extended_mena = True
+        allow_ssd_override = True
 
     countries: list[dict] = []
     leaders: list[dict] = []
@@ -169,6 +170,16 @@ def extract_entities(
                     "baseline_risk": info["baseline_risk"],
                 }
             )
+    elif allow_ssd_override and "SSD" not in seen_countries:
+        seen_countries.add("SSD")
+        info = _ALL_COUNTRIES_TABLE["SSD"]
+        countries.append(
+            {
+                "iso3": "SSD",
+                "name": info["name"],
+                "baseline_risk": info["baseline_risk"],
+            }
+        )
 
     if any("\u0600" <= ch <= "\u06FF" for ch in text_lower):
         ar_scan = _AR_DIACRITICS_RE.sub("", text_lower)
@@ -179,14 +190,20 @@ def extract_entities(
         # Longest span wins on overlap (e.g. "جنوب السودان" -> SSD over "السودان" -> SDN),
         # while separate non-overlapping mentions ("السودان وجنوب السودان") remain eligible.
         raw_spans.sort(key=lambda item: (-(item[1] - item[0]), item[0]))
+        occupied_positions: set[int] = set()
         accepted_spans: list[tuple[int, int, str]] = []
         for start, end, iso3 in raw_spans:
-            if any(start < a_end and end > a_start for a_start, a_end, _ in accepted_spans):
+            if any(pos in occupied_positions for pos in range(start, end)):
                 continue
+            occupied_positions.update(range(start, end))
             accepted_spans.append((start, end, iso3))
         accepted_spans.sort(key=lambda item: item[0])
         for _, _, iso3 in accepted_spans:
-            if not include_extended_mena and iso3 not in TIER1_COUNTRIES:
+            if (
+                not include_extended_mena
+                and iso3 not in TIER1_COUNTRIES
+                and not (allow_ssd_override and iso3 == "SSD")
+            ):
                 continue
             if iso3 in seen_countries:
                 continue

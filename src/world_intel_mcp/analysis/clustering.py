@@ -77,7 +77,7 @@ def _tokenize(text: str) -> set[str]:
                 tokens.add(norm_w)
                 if (
                     norm_w.startswith(("و", "ف", "ب", "ل"))
-                    and len(norm_w) >= 5
+                    and len(norm_w) >= 4
                     and norm_w not in _ROOT_WAW_WORDS
                     and norm_w[1:] not in _ARABIC_STOPWORDS
                 ):

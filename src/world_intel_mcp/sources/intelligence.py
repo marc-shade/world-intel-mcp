@@ -33,6 +33,7 @@ from ..analysis.surge import detect_surges, SENSITIVE_REGIONS
 from ..analysis.cascade import simulate_cascade
 from ..config.countries import (
     TIER1_COUNTRIES,
+    MENA_EXTENDED_COUNTRIES,
     INTEL_HOTSPOTS,
     STRATEGIC_WATERWAYS,
     get_event_multiplier,
@@ -934,7 +935,7 @@ async def fetch_focal_points(fetcher: Fetcher) -> dict:
             # Extract entity: try to match country names from title
             matched_iso = match_country_by_name(title)
             if matched_iso:
-                country_cfg = TIER1_COUNTRIES.get(matched_iso)
+                country_cfg = TIER1_COUNTRIES.get(matched_iso) or MENA_EXTENDED_COUNTRIES.get(matched_iso)
                 entity = country_cfg["name"] if country_cfg else matched_iso
                 events.append(
                     {

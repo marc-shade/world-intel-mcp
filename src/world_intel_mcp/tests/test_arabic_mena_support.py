@@ -7,11 +7,11 @@ from click.testing import CliRunner
 
 from world_intel_mcp import cli
 from world_intel_mcp.analysis.classifier import classify_event
-from world_intel_mcp.analysis.clustering import cluster_articles
+from world_intel_mcp.analysis.clustering import _tokenize, cluster_articles
 from world_intel_mcp.analysis.entities import extract_entities
 from world_intel_mcp.config.countries import match_country_by_name
 from world_intel_mcp.fetcher import Fetcher
-from world_intel_mcp.sources import geocode, news
+from world_intel_mcp.sources import geocode, infrastructure, intelligence, military, news
 from world_intel_mcp.sources.news import (
     ARABIC_MENA_FEEDS,
     _RSS_FEEDS,
@@ -182,3 +182,104 @@ async def test_geocode_bilingual_ar_deduplicates_terms(
     assert "Doha" in place["terms"]
     assert "الدوحة" in place["terms"]
     assert place["bilingual_query"] == "(Doha OR الدوحة)"
+
+
+def test_classifier_multiword_arabic_definite_articles() -> None:
+    assert classify_event("غارة جوية")["primary_category"] == "military"
+    definite = classify_event("الغارة الجوية")
+    assert definite["primary_category"] == "military"
+    assert definite["severity"] > 0
+    assert classify_event("أزمة الديون")["primary_category"] == "economic"
+    assert classify_event("الغاز المسيل للدموع")["primary_category"] == "social_unrest"
+
+
+def test_clustering_clitic_expansion_three_char_stems() -> None:
+    toks = _tokenize("وقصف متواصل")
+    assert "قصف" in toks
+    assert "اشنطن" not in _tokenize("واشنطن تعلن")
+    clusters = cluster_articles(
+        [
+            {"title": "قصف متواصل على قطاع غزة"},
+            {"title": "وقصف متواصل على قطاع غزة"},
+        ],
+        similarity_threshold=0.8,
+    )
+    assert len(clusters) == 1
+    assert clusters[0]["member_count"] == 2
+
+
+def test_entities_south_sudan_strict_guard_does_not_leak_extended_mena() -> None:
+    assert _iso3s(
+        extract_entities(
+            "South Sudan وقطر",
+            strict_compound_guard=True,
+            include_extended_mena=False,
+        )
+    ) == {"SSD"}
+    assert _iso3s(
+        extract_entities(
+            "South Sudan and Qatar",
+            strict_compound_guard=True,
+            include_extended_mena=False,
+        )
+    ) == {"SSD"}
+    assert _iso3s(
+        extract_entities(
+            "South Sudan وقطر",
+            strict_compound_guard=True,
+            include_extended_mena=True,
+        )
+    ) == {"SSD", "QAT"}
+
+
+def test_entities_repeated_arabic_mentions_linear_scaling() -> None:
+    import time
+
+    t0 = time.perf_counter()
+    res = extract_entities("سوريا " * 5000, include_extended_mena=False)
+    elapsed = time.perf_counter() - t0
+    assert _iso3s(res) == {"SYR"}
+    assert elapsed < 1.0
+
+
+@pytest.mark.asyncio
+async def test_focal_points_resolves_extended_mena_country_display_name(
+    fetcher: Fetcher, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def _fake_news(f, limit=100):
+        return {
+            "items": [
+                {
+                    "title": "Qatar announces reforms",
+                    "published": "2026-11-29T10:00:00Z",
+                }
+            ]
+        }
+
+    async def _fake_mil(f):
+        return {"theaters": {}}
+
+    async def _fake_outages(f):
+        return {
+            "outages": [
+                {
+                    "countries": ["Qatar"],
+                    "start": "2026-11-29T09:30:00Z",
+                    "is_ongoing": True,
+                }
+            ]
+        }
+
+    async def _fake_acled(f, params=None, **kwargs):
+        return {"data": []}
+
+    monkeypatch.setattr(news, "fetch_news_feed", _fake_news)
+    monkeypatch.setattr(military, "fetch_theater_posture", _fake_mil)
+    monkeypatch.setattr(infrastructure, "fetch_internet_outages", _fake_outages)
+    monkeypatch.setattr(intelligence, "acled_query", _fake_acled)
+
+    result = await intelligence.fetch_focal_points(fetcher)
+    entities = {fp["entity"] for fp in result["focal_points"]}
+    assert "Qatar" in entities
+    assert "QAT" not in entities
+

@@ -197,14 +197,39 @@ def _is_arabic(s: str) -> bool:
     return any("\u0600" <= ch <= "\u06FF" for ch in s)
 
 
+_KEYWORD_GATE_STEMS: dict[str, tuple[str, ...]] = {}
+
+
+def _compile_arabic_word(word: str, *, is_first: bool) -> str:
+    if word.startswith("لل"):
+        stem = re.escape(word[2:])
+        if is_first:
+            return r"(?:[وف]?لل|[وفبكل]?ال)?" + stem
+        return r"(?:لل|ال)?" + stem
+    if word.startswith("ال"):
+        stem = re.escape(word[2:])
+        if is_first:
+            return r"(?:[وفبكل]?" + re.escape(word) + r"|[وف]?لل" + stem + r")"
+        return r"(?:" + re.escape(word) + r"|لل" + stem + r")"
+    escaped = re.escape(word)
+    if is_first:
+        return r"(?:[وف]?لل|[وفبكل]?ال|[وفبكل])?" + escaped
+    return r"(?:ال|لل)?" + escaped
+
+
 def _compile_keyword(kw: str) -> re.Pattern[str]:
     if _is_arabic(kw):
-        # Allow optional Arabic clitic prefixes (including contracted لل) and feminine/plural suffixes
-        if kw.startswith("ال"):
-            stem_expr = r"(?:[وفبكل]?" + re.escape(kw) + r"|[وف]?لل" + re.escape(kw[2:]) + r")"
-        else:
-            stem_expr = r"(?:[وف]?لل|[وفبكل]?ال|[وفبكل])?" + re.escape(kw)
-        return re.compile(_AR_LBOUND + stem_expr + r"(?:ات|ون|ين|ها|هم|ان|ة|ه)?" + _AR_RBOUND)
+        # Allow optional Arabic clitic/article prefixes across phrase words and suffixes
+        words = kw.split()
+        _KEYWORD_GATE_STEMS[kw] = tuple(
+            w[2:] if w.startswith(("ال", "لل")) else w for w in words
+        )
+        phrase_expr = r"\s+".join(
+            _compile_arabic_word(w, is_first=(idx == 0))
+            for idx, w in enumerate(words)
+        )
+        return re.compile(_AR_LBOUND + phrase_expr + r"(?:ات|ون|ين|ها|هم|ان|ة|ه)?" + _AR_RBOUND)
+    _KEYWORD_GATE_STEMS[kw] = (kw,)
     override = _PATTERN_OVERRIDES.get(kw)
     if override is not None:
         return re.compile(override)
@@ -221,14 +246,15 @@ def _matched_keywords(
 ) -> list[str]:
     """Keywords whose boundary pattern matches, in table order.
 
-    Every pattern requires its literal keyword stem as a substring (overrides
-    included), so the C-speed `in` check gates the regex and keeps
-    classification at roughly substring-scan cost.
+    Every pattern requires its literal word stems as substrings (overrides
+    included), so C-speed `in` checks gate the regex and keep classification
+    at roughly substring-scan cost.
     """
     return [
         kw
         for kw, pat in patterns
-        if (kw[2:] if kw.startswith("ال") else kw) in text_lower and pat.search(text_lower)
+        if all(stem in text_lower for stem in _KEYWORD_GATE_STEMS.get(kw, (kw,)))
+        and pat.search(text_lower)
     ]
 
 
