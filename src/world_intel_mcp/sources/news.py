@@ -218,7 +218,17 @@ _RSS_FEEDS: dict[str, list[tuple[str, str]]] = {
         ("InsideClimate News", "https://insideclimatenews.org/feed/"),
         ("E&E News", "https://www.eenews.net/feed/"),
     ],
+    "arabic_mena": [
+        ("aljazeera_ar", "https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9"),
+        ("bbc_ar", "https://feeds.bbci.co.uk/arabic/rss.xml"),
+        ("france24_ar", "https://www.france24.com/ar/rss"),
+        ("dw_ar", "https://rss.dw.com/xml/rss-ar-all"),
+        ("un_news_ar", "https://news.un.org/feed/subscribe/ar/news/all/rss.xml"),
+        ("cnn_ar", "https://arabic.cnn.com/rss"),
+    ],
 }
+
+ARABIC_MENA_FEEDS: list[tuple[str, str]] = _RSS_FEEDS["arabic_mena"]
 
 # Source tier classification for propaganda/reliability scoring
 SOURCE_TIERS: dict[str, str] = {
@@ -319,23 +329,35 @@ SOURCE_TIERS: dict[str, str] = {
     "Climate Home News": "specialty",
     "InsideClimate News": "specialty",
     "E&E News": "specialty",
+    "aljazeera_ar": "major",
+    "bbc_ar": "major",
+    "france24_ar": "major",
+    "dw_ar": "major",
+    "un_news_ar": "government",
+    "cnn_ar": "major",
 }
 
 # Feeds that are sister editions of one publisher. Story breadth counts
 # outlets, not feeds: BBC World and BBC Mundo carrying a story is one
 # outlet's coverage. Feeds not listed are their own outlet.
 FEED_OUTLETS: dict[str, str] = {
+    "Al Jazeera": "Al Jazeera",
+    "aljazeera_ar": "Al Jazeera",
     "BBC World": "BBC",
     "BBC Mundo": "BBC",
+    "bbc_ar": "BBC",
     "DW News": "DW",
     "DW Español": "DW",
     "DW Deutsch": "DW",
     "DW Europe": "DW",
+    "dw_ar": "DW",
     "France24": "France 24",
     "France24 Français": "France 24",
+    "france24_ar": "France 24",
     "UN News": "UN News",
     "UN News Español": "UN News",
     "UN News Français": "UN News",
+    "un_news_ar": "UN News",
 }
 
 
@@ -501,7 +523,32 @@ _GDELT_DOC_URL = "https://api.gdeltproject.org/api/v2/doc/doc"
 GDELT_TIMEOUT = 45.0
 
 # Regex to strip punctuation from words
-_PUNCT_RE = re.compile(f"[{re.escape(string.punctuation)}]")
+_PUNCT_RE = re.compile(f"[{re.escape(string.punctuation)}،؛؟«»—–]")
+_AR_DIACRITICS_RE = re.compile(r"[\u064B-\u065F\u0670\u0640]")
+
+_ARABIC_NEWS_STOPWORDS: set[str] = {
+    "في", "من", "على", "إلى", "الى", "عن", "مع", "هذا", "هذه", "ذلك",
+    "تلك", "التي", "الذي", "الذين", "بعد", "قبل", "حول", "قال", "قالت",
+    "يقول", "تقول", "كان", "كانت", "يكون", "تكون", "بين", "كما", "منذ",
+    "خلال", "عبر", "نحو", "ضد", "تحت", "فوق", "اليوم", "أمس", "امس",
+    "جديد", "جديدة", "عاجل",
+}
+
+
+def _is_arabic_news_stopword(word: str) -> bool:
+    """Return True if word (or its conjunction/preposition-prefixed stem) is an Arabic stopword."""
+    w = _AR_DIACRITICS_RE.sub("", word)
+    if w in _ARABIC_NEWS_STOPWORDS:
+        return True
+    if len(w) >= 3:
+        if w[0] in ("و", "ف") and w[1:] in _ARABIC_NEWS_STOPWORDS:
+            return True
+        if w[0] in ("ب", "ك", "ل") and (
+            w[1:].startswith("ال")
+            or w[1:] in {"هذا", "هذه", "ذلك", "تلك", "إلى", "الى", "امس", "أمس", "اليوم"}
+        ) and w[1:] in _ARABIC_NEWS_STOPWORDS:
+            return True
+    return False
 
 
 # ---------------------------------------------------------------------------
@@ -831,10 +878,10 @@ async def fetch_trending_keywords(
         cleaned = _PUNCT_RE.sub(" ", title.lower())
         words = cleaned.split()
         for word in words:
-            word = word.strip()
+            word = _AR_DIACRITICS_RE.sub("", word.strip())
             if len(word) < 3:
                 continue
-            if word in _STOPWORDS:
+            if word in _STOPWORDS or _is_arabic_news_stopword(word):
                 continue
             word_counts[word] = word_counts.get(word, 0) + 1
 

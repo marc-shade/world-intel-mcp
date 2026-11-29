@@ -163,7 +163,73 @@ _PATTERN_OVERRIDES: dict[str, str] = {
 }
 
 
+_ARABIC_CATEGORY_KEYWORDS: dict[str, list[str]] = {
+    "nuclear": ["نووي", "نووية", "ذري", "يورانيوم", "بلوتونيوم", "تخصيب", "رأس حربي", "إشعاع", "اشعاع"],
+    "terrorism": ["إرهاب", "ارهاب", "إرهابي", "تفجير انتحاري", "سيارة مفخخة", "عبوة ناسفة", "رهائن", "اختطاف"],
+    "military": ["عسكري", "عسكرية", "قوات", "جيش", "مدفعية", "غارة جوية", "قصف", "اجتياح", "هجوم بري", "حلف الناتو", "بارجة", "غواصة", "مقاتلة", "طائرة مسيرة", "مسيرة", "وقف إطلاق النار", "جبهة"],
+    "cyber": ["سيبراني", "سيبرانية", "اختراق", "قرصنة إلكترونية", "فدية", "برمجيات خبيثة", "تصيد", "تسريب بيانات", "حجب الخدمة", "ثغرة", "هجوم إلكتروني"],
+    "political": ["انتخابات", "انقلاب", "احتجاجات", "مظاهرات", "عقوبات", "حظر", "دبلوماسي", "برلمان", "استفتاء", "أحكام عرفية", "معارضة"],
+    "economic": ["ركود", "تضخم", "تعثر", "أزمة ديون", "انهيار العملة", "انهيار الأسهم", "تسريح", "حرب تجارية", "رسوم جمركية", "سلاسل الإمداد"],
+    "health": ["جائحة", "وباء", "تفشي", "فيروس", "لقاح", "حجر صحي", "طوارئ صحية", "إصابة", "عدوى"],
+    "climate": ["إعصار", "اعصار", "زلزال", "تسونامي", "فيضان", "فيضانات", "جفاف", "حرائق غابات", "موجة حر", "تغير المناخ"],
+    "infrastructure": ["انقطاع الكهرباء", "خط أنابيب", "كابل بحري", "انقطاع الإنترنت", "انهيار سد", "إغلاق ميناء"],
+    "maritime": ["ملاحة", "مضيق", "قرصنة بحرية", "حصار بحري", "سفينة شحن", "ناقلة", "ناقلات", "ميناء", "ممر بحري", "خفر السواحل"],
+    "aviation": ["مجال جوي", "حظر طيران", "اعتراض جوي", "دفاع جوي", "تحطم طائرة", "تعليق رحلات"],
+    "energy": ["أسعار النفط", "اسعار النفط", "أوبك", "اوبك", "خط غاز", "غاز مسال", "مصفاة", "أزمة طاقة", "طاقة متجددة"],
+    "social_unrest": ["شغب", "نهب", "غاز مسيل للدموع", "حظر تجول", "حالة طوارئ", "عصيان مدني", "إضراب", "اضراب", "انتفاضة"],
+    "space": ["قمر صناعي", "حطام فضائي", "توهج شمسي", "عاصفة شمسية", "مدار", "إطلاق صاروخ"],
+}
+
+_ARABIC_HIGH_SEVERITY: list[str] = [
+    "قتلى", "مقتل", "مجزرة", "جريمة حرب", "إبادة", "نووي", "كارثي", "كارثة", "طوارئ", "تدمير", "انهيار",
+]
+
+_ARABIC_MODERATE_SEVERITY: list[str] = [
+    "جرحى", "إصابة", "تصعيد", "أزمة", "ازمة", "تهديد", "تحذير", "هجوم", "ضربة", "انفجار", "خرق", "انتهاك",
+]
+
+
+_AR_LBOUND = r"(?<![\w\u064B-\u065F\u0670])"
+_AR_RBOUND = r"(?![\u064B-\u065F\u0670]*\w)"
+
+
+def _is_arabic(s: str) -> bool:
+    return any("\u0600" <= ch <= "\u06FF" for ch in s)
+
+
+_KEYWORD_GATE_STEMS: dict[str, tuple[str, ...]] = {}
+
+
+def _compile_arabic_word(word: str, *, is_first: bool) -> str:
+    if word.startswith("لل"):
+        stem = re.escape(word[2:])
+        if is_first:
+            return r"(?:[وف]?لل|[وفبكل]?ال)?" + stem
+        return r"(?:لل|ال)?" + stem
+    if word.startswith("ال"):
+        stem = re.escape(word[2:])
+        if is_first:
+            return r"(?:[وفبكل]?" + re.escape(word) + r"|[وف]?لل" + stem + r")"
+        return r"(?:" + re.escape(word) + r"|لل" + stem + r")"
+    escaped = re.escape(word)
+    if is_first:
+        return r"(?:[وف]?لل|[وفبكل]?ال|[وفبكل])?" + escaped
+    return r"(?:ال|لل)?" + escaped
+
+
 def _compile_keyword(kw: str) -> re.Pattern[str]:
+    if _is_arabic(kw):
+        # Allow optional Arabic clitic/article prefixes across phrase words and suffixes
+        words = kw.split()
+        _KEYWORD_GATE_STEMS[kw] = tuple(
+            w[2:] if w.startswith(("ال", "لل")) else w for w in words
+        )
+        phrase_expr = r"\s+".join(
+            _compile_arabic_word(w, is_first=(idx == 0))
+            for idx, w in enumerate(words)
+        )
+        return re.compile(_AR_LBOUND + phrase_expr + r"(?:ات|ون|ين|ها|هم|ان|ة|ه)?" + _AR_RBOUND)
+    _KEYWORD_GATE_STEMS[kw] = (kw,)
     override = _PATTERN_OVERRIDES.get(kw)
     if override is not None:
         return re.compile(override)
@@ -172,27 +238,38 @@ def _compile_keyword(kw: str) -> re.Pattern[str]:
     return re.compile(r"\b" + re.escape(kw) + r"\w*")
 
 
+_AR_DIACRITICS_RE = re.compile(r"[\u064B-\u065F\u0670\u0640]")
+
+
 def _matched_keywords(
     patterns: list[tuple[str, re.Pattern[str]]], text_lower: str
 ) -> list[str]:
     """Keywords whose boundary pattern matches, in table order.
 
-    Every pattern requires its literal keyword as a substring (overrides
-    included), so the C-speed `in` check gates the regex and keeps
-    classification at roughly substring-scan cost.
+    Every pattern requires its literal word stems as substrings (overrides
+    included), so C-speed `in` checks gate the regex and keep classification
+    at roughly substring-scan cost.
     """
-    return [kw for kw, pat in patterns if kw in text_lower and pat.search(text_lower)]
+    return [
+        kw
+        for kw, pat in patterns
+        if all(stem in text_lower for stem in _KEYWORD_GATE_STEMS.get(kw, (kw,)))
+        and pat.search(text_lower)
+    ]
 
 
 _CATEGORY_PATTERNS: dict[str, list[tuple[str, re.Pattern[str]]]] = {
-    name: [(kw, _compile_keyword(kw)) for kw in info["keywords"]]
+    name: [
+        (kw, _compile_keyword(kw))
+        for kw in [*info["keywords"], *_ARABIC_CATEGORY_KEYWORDS.get(name, [])]
+    ]
     for name, info in CATEGORIES.items()
 }
 _HIGH_SEVERITY_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    (kw, _compile_keyword(kw)) for kw in _HIGH_SEVERITY
+    (kw, _compile_keyword(kw)) for kw in [*_HIGH_SEVERITY, *_ARABIC_HIGH_SEVERITY]
 ]
 _MODERATE_SEVERITY_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    (kw, _compile_keyword(kw)) for kw in _MODERATE_SEVERITY
+    (kw, _compile_keyword(kw)) for kw in [*_MODERATE_SEVERITY, *_ARABIC_MODERATE_SEVERITY]
 ]
 
 
@@ -202,7 +279,7 @@ def classify_event(text: str) -> dict:
     Returns dict with primary category, severity (1-10), confidence,
     all matched categories, and matched keywords.
     """
-    text_lower = text.lower()
+    text_lower = _AR_DIACRITICS_RE.sub("", text.lower())
     matches: list[dict] = []
 
     for cat_name, cat_info in CATEGORIES.items():

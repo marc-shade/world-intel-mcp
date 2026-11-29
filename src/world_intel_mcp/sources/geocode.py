@@ -34,7 +34,13 @@ def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-async def fetch_place_context(fetcher: Fetcher, lat: Any, lon: Any) -> dict:
+async def fetch_place_context(
+    fetcher: Fetcher,
+    lat: Any,
+    lon: Any,
+    *,
+    bilingual_ar: bool = False,
+) -> dict:
     """Resolve coordinates to the names of the place containing them.
 
     Returns a dict with ``place`` (the settlement, or None where
@@ -132,7 +138,7 @@ async def fetch_place_context(fetcher: Fetcher, lat: Any, lon: Any) -> dict:
     # noise rather than locality.
     terms = [t for t in (place, county) if t]
 
-    return {
+    result: dict = {
         "place": place,
         "county": county,
         "state": state,
@@ -143,3 +149,43 @@ async def fetch_place_context(fetcher: Fetcher, lat: Any, lon: Any) -> dict:
         "source": "nominatim-reverse",
         "timestamp": _utc_now_iso(),
     }
+    if bilingual_ar:
+        en_data = await fetcher.get_json(
+            _REVERSE_URL,
+            params={"lat": f"{lat_f:.5f}", "lon": f"{lon_f:.5f}", "format": "jsonv2", "zoom": 10, "addressdetails": 1, "accept-language": "en"},
+            source=_SOURCE,
+            cache_key=f"geocode:reverse:{lat_f:.4f}:{lon_f:.4f}:en",
+            cache_ttl=_CACHE_TTL,
+            headers={"User-Agent": _USER_AGENT},
+        )
+        ar_data = await fetcher.get_json(
+            _REVERSE_URL,
+            params={"lat": f"{lat_f:.5f}", "lon": f"{lon_f:.5f}", "format": "jsonv2", "zoom": 10, "addressdetails": 1, "accept-language": "ar"},
+            source=_SOURCE,
+            cache_key=f"geocode:reverse:{lat_f:.4f}:{lon_f:.4f}:ar",
+            cache_ttl=_CACHE_TTL,
+            headers={"User-Agent": _USER_AGENT},
+        )
+        terms_en: list[str] = []
+        terms_ar: list[str] = []
+        if isinstance(en_data, dict):
+            en_addr = en_data.get("address") or {}
+            en_place = next((en_addr[k] for k in _SETTLEMENT_KEYS if en_addr.get(k)), None)
+            en_county = en_addr.get("county")
+            for t in (en_place, en_county):
+                if t and t not in terms_en:
+                    terms_en.append(t)
+        if isinstance(ar_data, dict):
+            ar_addr = ar_data.get("address") or {}
+            ar_place = next((ar_addr[k] for k in _SETTLEMENT_KEYS if ar_addr.get(k)), None)
+            ar_county = ar_addr.get("county")
+            for t in (ar_place, ar_county):
+                if t and t not in terms_ar:
+                    terms_ar.append(t)
+        merged = list(dict.fromkeys([*terms_en, *terms_ar, *terms]))
+        result["terms_en"] = terms_en
+        result["terms_ar"] = terms_ar
+        result["terms"] = merged
+        quoted = [f'"{t}"' if " " in t else t for t in merged if t]
+        result["bilingual_query"] = "(" + " OR ".join(quoted) + ")" if quoted else ""
+    return result

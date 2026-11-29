@@ -24,10 +24,111 @@ _STOPWORDS = frozenset({
 })
 
 
+_ARABIC_STOPWORDS = frozenset({
+    "في", "من", "على", "إلى", "الى", "عن", "مع", "هذا", "هذه", "ذلك",
+    "تلك", "التي", "الذي", "الذين", "اللذين", "اللتين", "بعد", "قبل",
+    "حول", "قال", "قالت", "يقول", "تقول", "كان", "كانت", "يكون", "تكون",
+    "بين", "كما", "منذ", "خلال", "عبر", "نحو", "ضد", "تحت", "فوق",
+    "اليوم", "امس", "أمس", "جديد", "جديدة", "جديده", "أول", "اول",
+    "ثاني", "وهو", "وهي", "وفي", "ومن", "وعلى", "إلا", "الا", "كل",
+    "بعض", "غير", "دون", "بدء", "عند", "لدى", "أو", "او", "ثم", "بل",
+    "عاجل", "تقرير", "أخبار", "اخبار", "مصادر", "تعلن", "يعلن",
+})
+
+_ARABIC_DIACRITICS_RE = re.compile(r"[\u064B-\u065F\u0670\u0640]")
+_ARABIC_WORD_RE = re.compile(r"[\u0621-\u064A\u0671]{2,}")
+
+_ROOT_WAW_WORDS = frozenset({
+    "واشنطن", "وساطه", "وزاره", "وزير", "وزراء", "وطنيه", "وطني",
+    "وثيقه", "وثائق", "وكاله", "وكالات", "ولايه", "ولايات", "واردات",
+    "واجهه", "وفاه", "وفيات", "وجود", "وقوف", "وصول", "وقوع", "ولاده",
+    "وسائل", "وسيط", "وسطاء", "وكيل", "وفود", "وباء", "وقود", "وقايه",
+    "وعود", "وتيره", "وصايه", "وظيفه", "وظائف", "واجب", "وداع", "ولاء",
+    "وئام", "وهران", "واسع", "واسعه", "واضح", "واضحه", "واقع", "واقعه",
+})
+
+_ROOT_CLITIC_WORDS = _ROOT_WAW_WORDS | frozenset({
+    "لبنان", "لبناني", "لبنانيه", "ليبيا", "ليبي", "ليبيه", "لندن",
+    "لجنه", "لجان", "لاجئ", "لاجئه", "لاجئين", "لائحه", "لوائح",
+    "لقاء", "لقاءات", "لقاح", "لقاحات", "لواء", "لوجستي", "لوجستيه",
+    "ليره", "ليله", "ليالي", "لجوء", "لقطات", "لقطه", "لهجه", "لهيب",
+    "فلسطين", "فلسطيني", "فلسطينيه", "فرنسا", "فرنسي", "فرنسيه",
+    "فنزويلا", "فيضان", "فيضانات", "فصيل", "فصيله", "فصائل", "فقدان",
+    "فائض", "فائده", "فوائد", "فاتوره", "فاجعه", "فيروس", "فايروس",
+    "فتنه", "فتره", "فجوه", "فدرالي", "فرار", "فراغ", "فروع", "فريق",
+    "فساد", "فضاء", "فضيحه", "فعاليات", "فنادق", "فندق", "فوضي",
+    "فوري", "فوريه",
+    "بغداد", "بيروت", "باريس", "باكستان", "باكستاني", "باكستانيه",
+    "بريطانيا", "بريطاني", "بريطانيه", "برلمان", "بيان", "بيانات",
+    "بلاد", "بحري", "بحريه", "بحرين", "بحريني", "بلدي", "بلديه",
+    "بلده", "بلدات", "بلاغ", "بلاغات", "بدايه", "بديل", "بديله",
+    "برامج", "برنامج", "بركان", "برميل", "بروتوكول", "بشري", "بشريه",
+    "بضائع", "بطاله", "بعثه", "بعثات", "بقايا", "بقاء", "بكين",
+    "بلجيكا", "بناء", "بنادق", "بنوك", "بوابه", "بورصه", "بولندا",
+    "بيئه", "بيئي", "بيئيه", "بنتاغون", "بنغازي", "بورتسودان", "بصره",
+})
+
+
+def _normalize_arabic_token(word: str) -> str:
+    """Normalize Arabic orthography and strip attached definite prefixes."""
+    w = _ARABIC_DIACRITICS_RE.sub("", word)
+    w = re.sub(r"[أإآٱ]", "ا", w)
+    w = w.replace("ة", "ه").replace("ى", "ي")
+    if w in _ROOT_CLITIC_WORDS:
+        return w
+    if (
+        len(w) >= 4
+        and w[0] in ("و", "ف", "ب", "ك", "ل")
+        and w[1:] in _ROOT_CLITIC_WORDS
+    ):
+        return w[1:]
+    if (
+        len(w) >= 5
+        and w[0] in ("و", "ف")
+        and w[1] in ("ب", "ك", "ل")
+        and w[2:] in _ROOT_CLITIC_WORDS
+    ):
+        return w[2:]
+    for prefix in (
+        "وبال", "وكال", "فبال", "فكال", "ولل", "فلل",
+        "وال", "بال", "كال", "فال", "لال", "لل", "ال",
+    ):
+        if w.startswith(prefix) and len(w) - len(prefix) >= 3:
+            w = w[len(prefix):]
+            break
+    else:
+        for clitic in ("و", "ف", "ب", "ك", "ل"):
+            if w.startswith(clitic) and len(w) - 1 >= 4 and w[1:].startswith("ال"):
+                w = w[3:]
+                break
+    return w
+
+
 def _tokenize(text: str) -> set[str]:
-    """Extract meaningful word tokens from text."""
-    words = re.findall(r'[a-z]{3,}', text.lower())
-    return {w for w in words if w not in _STOPWORDS}
+    """Extract meaningful word tokens from English and Arabic text."""
+    lower = text.lower()
+    en_words = re.findall(r'[a-z]{3,}', lower)
+    tokens = {w for w in en_words if w not in _STOPWORDS}
+
+    # Extract Arabic tokens if Arabic script is present
+    if any("\u0600" <= ch <= "\u06FF" for ch in lower):
+        ar_clean = _ARABIC_DIACRITICS_RE.sub("", lower)
+        for raw_w in _ARABIC_WORD_RE.findall(ar_clean):
+            if raw_w in _ARABIC_STOPWORDS:
+                continue
+            norm_w = _normalize_arabic_token(raw_w)
+            if len(norm_w) >= 3 and norm_w not in _ARABIC_STOPWORDS:
+                if (
+                    norm_w.startswith(("و", "ف", "ب", "ل"))
+                    and len(norm_w) >= 4
+                    and norm_w not in _ROOT_CLITIC_WORDS
+                ):
+                    stem = norm_w[1:]
+                    if stem in _ARABIC_STOPWORDS:
+                        continue
+                    norm_w = stem
+                tokens.add(norm_w)
+    return tokens
 
 
 def jaccard_similarity(set_a: set, set_b: set) -> float:
