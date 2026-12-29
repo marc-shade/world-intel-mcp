@@ -123,6 +123,12 @@ class KeyedSource:
 # missing here, or listed here but no longer read.
 KEYED_SOURCES: tuple[KeyedSource, ...] = (
     KeyedSource(
+        "AssetFeed",
+        ("ASSETFEED_API_KEY",),
+        "intel_crowd_sentiment returns an error.",
+        needed_by=("intel_crowd_sentiment",),
+    ),
+    KeyedSource(
         "ACLED",
         ("ACLED_EMAIL", "ACLED_PASSWORD"),
         "ACLED event, unrest and risk tools return an error naming the missing "
