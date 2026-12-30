@@ -13,6 +13,31 @@ from mcp.types import Tool
 from .. import runtime
 
 TOOLS: list[Tool] = [
+    # --- Crowd sentiment (1 tool) ---
+    Tool(
+        name="intel_crowd_sentiment",
+        description="Get the daily sentiment index (0-100) of public posts from AssetFeed for the whole market or one asset. Needs ASSETFEED_API_KEY. Not a price or trading signal.",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "asset_class": {
+                    "type": "string",
+                    "enum": ["crypto", "stock", "etf", "forex", "commodity"],
+                    "description": "Asset class; omit together with identifier for the whole market",
+                },
+                "identifier": {
+                    "type": "string",
+                    "description": "Ticker (AAPL), coin (bitcoin) or currency pair (EUR-USD)",
+                },
+                "days": {
+                    "type": "integer",
+                    "enum": [3, 7, 14, 30, 90, 180, 365],
+                    "description": "Days of history (default: 7; more only if the key includes it)",
+                    "default": 7,
+                },
+            },
+        },
+    ),
     # --- Forex (3 tools) ---
     Tool(
         name="intel_forex_rates",
@@ -285,7 +310,18 @@ async def _macro_composite(arguments: dict[str, Any]) -> Any:
     return await fetch_macro_composite(runtime.fetcher)
 
 
+async def _crowd_sentiment(arguments: dict[str, Any]) -> Any:
+    from ..sources.crowd_sentiment import fetch_crowd_sentiment
+
+    return await fetch_crowd_sentiment(
+        runtime.fetcher,
+        asset_class=arguments.get("asset_class"),
+        identifier=arguments.get("identifier"),
+        days=arguments.get("days", 7),
+    )
+
 HANDLERS = {
+    "intel_crowd_sentiment": _crowd_sentiment,
     "intel_forex_rates": _forex_rates,
     "intel_forex_timeseries": _forex_timeseries,
     "intel_major_crosses": _major_crosses,

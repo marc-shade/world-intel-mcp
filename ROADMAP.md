@@ -2,7 +2,7 @@
 
 **Benchmark**: [koala73/worldmonitor](https://github.com/koala73/worldmonitor)
 **Updated**: 2026-10-18 (Unreleased, merged to main 2026-10-18: Phase 29 research-grade history and evidence, and US and UK border-crossing flows; 0.11.0: aircraft-cohort early warning, cross-border migration)
-**Current tools**: 160 (159 intel + 1 status)
+**Current tools**: 161 (160 intel + 1 status)
 
 ---
 
@@ -692,8 +692,8 @@ suite, and a live MCP stdio session.
 
 | Category | Current | Notes |
 |----------|---------|-------|
-| Total MCP tools | 160 | 159 intelligence tools + `intel_status` |
-| Tool parity | 160 / 160 | `TOOLS` and handlers are aligned at import time; README's per-tool reference is pinned to the registry by `test_readme_documents_every_registered_tool` |
+| Total MCP tools | 161 | 160 intelligence tools + `intel_status` |
+| Tool parity | 161 / 161 | `TOOLS` and handlers are aligned at import time; README's per-tool reference is pinned to the registry by `test_readme_documents_every_registered_tool` |
 | Static datasets | 18 | Bases, ports, pipelines, nuclear, cables, datacenters, spaceports, minerals, exchanges, trade routes, cloud regions, financial centers |
 | RSS feeds | 119 | 24 categories |
 | Tests in repo | 2,801 | 2,781 non-smoke tests + 20 live smoke tests (measured 2026-10-18: `pytest -m 'not smoke'` -> 2,781 passed, 20 deselected); full suite requires `.[dev]` |

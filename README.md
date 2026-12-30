@@ -6,7 +6,7 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-green)](https://python.org)
 [![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 
-Real-time global intelligence across **30+ domains** with **160 MCP tools**, a live ops-center dashboard, a CLI, and a **Qdrant vector store** for enterprise-grade semantic search across accumulated intelligence. All data comes from free, public APIs: no paid subscriptions required.
+Real-time global intelligence across **30+ domains** with **161 MCP tools**, a live ops-center dashboard, a CLI, and a **Qdrant vector store** for enterprise-grade semantic search across accumulated intelligence. All data comes from free, public APIs: no paid subscriptions required.
 
 Built for AI agents that need world awareness: market conditions, geopolitical risk, military posture, aircraft-cohort early warning, refugee and migration flows, supply chain disruptions, cyber threats, and more — all queryable via the Model Context Protocol. The vector store enables natural language queries like *"military activity near Taiwan"* or *"cyber threats targeting healthcare"* across all historical data.
 
@@ -25,6 +25,7 @@ For research, the collector keeps a dated history of what it captures. Each obse
 | **SEC Filings** | 3 | SEC EDGAR (full-text search, company filings, 8-K material events) |
 | **Company Enrichment** | 1 | Yahoo Finance + GDELT + SEC + GitHub (composite profile) |
 | **News vs Market Reaction** | 1 | RSS story clusters + Yahoo Finance daily bars + SEC ticker file (same-session move of named companies and country indices) |
+| **Crowd Sentiment** | 1 | AssetFeed daily sentiment index of public posts, whole market or one asset (optional `ASSETFEED_API_KEY`) |
 | **Macro Composite** | 1 | Weighted 6-signal market verdict (Fear&Greed, VIX, sectors, DXY, BTC, yields) |
 | **Economic Indicators** | 6 | AAA fuel prices, EIA energy, FRED macro, World Bank |
 | **Central Banks** | 1 | 15 central bank policy rates |
@@ -71,7 +72,7 @@ For research, the collector keeps a dated history of what it captures. Each obse
 | **Collection History** | 6 | Collector run log (per-source health, overdue and failing sources), saved captures with change detection and replay, dated observation series, revisions, one UTC day's timeline by collection or observation date, and on-demand backfill of the history FRED and the ECB Data Portal already serve |
 | **Connections Between Series** | 1 | Correlation between stored series at leads and lags, with a minimum sample, false-discovery control and what it cannot prove |
 
-**Total: 160 tools** across 30+ intelligence domains.
+**Total: 161 tools** across 30+ intelligence domains.
 
 ---
 
@@ -267,6 +268,11 @@ at all, `intel --help` and `intel guide --measures` included, creates
 | `intel_forex_rates` | Latest FX rates from ECB. Filter by base/target currencies |
 | `intel_forex_timeseries` | Historical FX rate with trend analysis (configurable days) |
 | `intel_major_crosses` | All 8 major pairs + cross rates + DXY proxy |
+
+### Crowd Sentiment (1)
+| Tool | Description |
+|------|-------------|
+| `intel_crowd_sentiment` | Daily sentiment index (0-100) of public posts, for the whole market or one asset. 7 days by default; data can be a couple of days old; not a price or trading signal. Needs `ASSETFEED_API_KEY` ([AssetFeed API](https://assetfeed.com/market-data/api?utm_source=github&utm_medium=pr&utm_campaign=integrations&utm_content=world-intel-mcp)) |
 
 ### Bonds & Yields (2)
 | Tool | Description |
@@ -820,6 +826,7 @@ The vector store uses FastEmbed (ONNX-based, BAAI/bge-small-en-v1.5) for embeddi
 | `NASA_FIRMS_API_KEY` | No | Satellite wildfire data |
 | `EIA_API_KEY` | No | Energy price data |
 | `CLOUDFLARE_API_TOKEN` | No | Internet outage data |
+| `ASSETFEED_API_KEY` | No | Crowd sentiment index (`intel_crowd_sentiment`) |
 | `FRED_API_KEY` | No | Macro economic data (also used for yield curve) |
 | `OPENSKY_CLIENT_ID` | No | Military flight fallback |
 | `OPENSKY_CLIENT_SECRET` | No | Military flight fallback |
